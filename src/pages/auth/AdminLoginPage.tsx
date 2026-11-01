@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { setRememberMe } from '../../lib/supabaseClient';
-import { GlassCard } from '../../components/GlassCard';
 import { Spinner } from '../../components/Spinner';
 import { FullPageSpinner } from '../../components/Spinner';
 
@@ -60,18 +59,11 @@ export function AdminLoginPage() {
   const displayError = error ?? authError;
 
   return (
-    <div className="auth-shell" style={{ justifyContent: 'center' }}>
+    <div className="auth-shell auth-shell-admin">
       <div className="auth-col">
-        <GlassCard strong style={{ padding: 'clamp(24px, 4vw, 40px)', width: '100%', maxWidth: 480 }}>
-          <img
-            src="/logo.jpg"
-            alt="Havelle Agency"
-            style={{ width: 48, height: 48, borderRadius: 14, objectFit: 'cover', marginBottom: 18 }}
-          />
-          <h2 style={{ fontSize: 26, marginBottom: 6 }}>Administration Portal</h2>
-          <p style={{ color: 'var(--text-muted)', fontSize: 13.5, marginBottom: 20 }}>
-            Secure access for authorized management and staff.
-          </p>
+        <div className="auth-card-admin">
+          <h2>Administration Portal</h2>
+          <p className="auth-intro-copy">Secure access for authorized management and staff.</p>
 
           <div className="security-banner" style={{ marginBottom: 22 }}>
             <span aria-hidden="true">🛡️</span>
@@ -81,7 +73,7 @@ export function AdminLoginPage() {
             </span>
           </div>
 
-          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }} noValidate>
+          <form onSubmit={handleSubmit} className="auth-form-admin" noValidate>
             <div className="field">
               <label htmlFor="admin-email">Email address</label>
               <input
@@ -98,7 +90,7 @@ export function AdminLoginPage() {
 
             <div className="field">
               <label htmlFor="admin-password">Password</label>
-              <div style={{ position: 'relative' }}>
+              <div className="password-wrap">
                 <input
                   id="admin-password"
                   type={showPassword ? 'text' : 'password'}
@@ -108,34 +100,24 @@ export function AdminLoginPage() {
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
                   required
-                  style={{ paddingRight: 44 }}
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  style={{
-                    position: 'absolute',
-                    right: 10,
-                    top: '50%',
-                    transform: 'translateY(-50%)',
-                    background: 'none',
-                    border: 'none',
-                    color: 'var(--text-muted)',
-                    cursor: 'pointer',
-                  }}
+                  className="password-visibility"
                 >
                   {showPassword ? '🙈' : '👁️'}
                 </button>
               </div>
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <label className="checkbox-row" style={{ alignItems: 'center' }}>
+            <div className="auth-meta-row">
+              <label className="checkbox-row">
                 <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
                 Remember session
               </label>
-              <Link to="/forgot-password" style={{ fontSize: 13, color: 'var(--clr-white)' }}>
+              <Link to="/forgot-password" className="auth-link">
                 Forgot Password?
               </Link>
             </div>
@@ -146,15 +128,15 @@ export function AdminLoginPage() {
               </p>
             )}
 
-            <button type="submit" className="btn btn-primary btn-block" disabled={submitting}>
+            <button type="submit" className="btn btn-success btn-block auth-submit" disabled={submitting}>
               {submitting ? <Spinner size={16} /> : 'Sign In'}
             </button>
           </form>
 
-          <p style={{ marginTop: 22, fontSize: 12, color: 'var(--text-muted)', textAlign: 'center' }}>
+          <p className="auth-footer-note">
             Admin accounts are created by a Super Admin only. If you don&apos;t have credentials, contact your administrator.
           </p>
-        </GlassCard>
+        </div>
       </div>
     </div>
   );
