@@ -72,13 +72,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
    * accounts must never reach the admin dashboard, and disabled admins must be locked out
    * even though their Supabase auth session is technically still valid.
    */
-  const loadAdminSession = useCallback(async (userId: string) => {
+  const loadAdminSession = useCallback(async (userId: string, shouldApply: () => boolean = () => true) => {
     const { data: profileRow, error: profileError } = await supabase
       .from('profiles')
       .select('*')
       .eq('user_id', userId)
       .maybeSingle();
 
+    if (!shouldApply()) return { ok: false, message: null };
     if (profileError || !profileRow) {
       resetAdminState();
       return { ok: false, message: 'We could not find an account for this login.' };
@@ -86,7 +87,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     if (profileRow.role === 'customer') {
       resetAdminState();
-      await supabase.auth.signOut();
       return { ok: false, message: 'This portal is for authorized administration and staff accounts only.' };
     }
 
@@ -96,22 +96,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .eq('profile_id', profileRow.id)
       .maybeSingle();
 
+    if (!shouldApply()) return { ok: false, message: null };
     if (adminError || !adminRow) {
       resetAdminState();
-      await supabase.auth.signOut();
       return { ok: false, message: 'No administrative profile is configured for this account. Contact your Super Admin.' };
     }
 
     if (adminRow.status !== 'active') {
       resetAdminState();
-      await supabase.auth.signOut();
       return { ok: false, message: 'Your administrator account has been disabled. Contact your Super Admin.' };
     }
 
-    const { data: userRoleRows } = await supabase
+    const { data: userRoleRows, error: userRolesError } = await supabase
       .from('user_roles')
       .select('role_id, roles(key, name)')
       .eq('profile_id', profileRow.id);
+    if (!shouldApply()) return { ok: false, message: null };
+    if (userRolesError || !userRoleRows?.length) {
+      resetAdminState();
+      return { ok: false, message: 'No valid administrator role is assigned to this account. Contact your Super Admin.' };
+    }
 
     const roleIds = (userRoleRows ?? []).map((r) => r.role_id);
     const roles = ((userRoleRows ?? [])
@@ -120,10 +124,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     let permissions: PermissionKey[] = [];
     if (roleIds.length > 0) {
-      const { data: permRows } = await supabase
+      const { data: permRows, error: permissionsError } = await supabase
         .from('role_permissions')
         .select('permissions(key)')
         .in('role_id', roleIds);
+      if (!shouldApply()) return { ok: false, message: null };
+      if (permissionsError) {
+        resetAdminState();
+        return { ok: false, message: 'We could not verify this administrator role. Please try again.' };
+      }
       permissions = ((permRows ?? [])
         .map((r) => (Array.isArray(r.permissions) ? r.permissions[0] : r.permissions)?.key)
         .filter(Boolean) as PermissionKey[]);
@@ -148,47 +157,52 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true;
+    let requestId = 0;
 
-    supabase.auth.getSession().then(async ({ data }) => {
-      if (!active) return;
-      if (data.session?.user) {
-        const result = await loadAdminSession(data.session.user.id);
-        if (!active) return;
-        if (result.ok) {
-          setSession(data.session);
-        } else {
-          setSession(null);
-          if (result.message) setAuthError(result.message);
-        }
-      }
-      setLoading(false);
-    });
-
-    const { data: listener } = supabase.auth.onAuthStateChange(async (_event, newSession) => {
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, newSession) => {
+      const currentRequest = ++requestId;
       if (newSession?.user) {
-        const result = await loadAdminSession(newSession.user.id);
-        if (result.ok) {
-          setSession(newSession);
-        } else {
-          setSession(null);
-          if (result.message) setAuthError(result.message);
-        }
+        // Run Data API checks after Auth finishes notifying listeners; awaiting a
+        // Supabase request in this callback can deadlock Auth's shared lock.
+        window.setTimeout(() => {
+          void loadAdminSession(newSession.user.id, () => active && currentRequest === requestId).then((result) => {
+            if (!active || currentRequest !== requestId) return;
+            if (result.ok) {
+              setSession(newSession);
+            } else if (result.message) {
+              setSession(null);
+              setAuthError(result.message);
+              void supabase.auth.signOut();
+            } else {
+              setSession(null);
+            }
+            setLoading(false);
+          }).catch(() => {
+            if (!active || currentRequest !== requestId) return;
+            setSession(null);
+            resetAdminState();
+            setAuthError('We could not verify this administrator account. Please try again.');
+            setLoading(false);
+            void supabase.auth.signOut();
+          });
+        }, 0);
       } else {
         setSession(null);
         resetAdminState();
+        setLoading(false);
       }
     });
 
     return () => {
       active = false;
+      requestId += 1;
       listener.subscription.unsubscribe();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [loadAdminSession, resetAdminState]);
 
   const signIn = useCallback(async (email: string, password: string) => {
     setAuthError(null);
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    const { error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
     if (error) throw new Error(mapAuthError(error));
   }, []);
 
@@ -198,7 +212,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [resetAdminState]);
 
   const sendPasswordReset = useCallback(async (email: string) => {
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
       redirectTo: `${window.location.origin}/reset-password`,
     });
     if (error) throw new Error(mapAuthError(error));

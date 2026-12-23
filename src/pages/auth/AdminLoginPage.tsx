@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { setRememberMe } from '../../lib/supabaseClient';
 import { Spinner } from '../../components/Spinner';
@@ -7,7 +7,6 @@ import { FullPageSpinner } from '../../components/Spinner';
 
 export function AdminLoginPage() {
   const { session, loading, signIn, authError, clearAuthError } = useAuth();
-  const navigate = useNavigate();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -24,10 +23,7 @@ export function AdminLoginPage() {
   }, [authError]);
 
   if (loading) return <FullPageSpinner label="Verifying session…" />;
-  if (session) {
-    navigate('/dashboard', { replace: true });
-    return null;
-  }
+  if (session) return <Navigate to="/dashboard" replace />;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
